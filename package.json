@@ -16,7 +16,7 @@
     "watch": "webpack --progress --colors --watch"
   },
   "peerDependencies": {
-    "@sailfish/fonts": "workspace:*"
+    "@sailfish/fonts": "github:Sailfish-Studio/sailfish-fonts#master"
   },
   "dependencies": {
     "@turbowarp/nanolog": "^0.2.0",
@@ -26,7 +26,7 @@
     "transformation-matrix": "1.15.0"
   },
   "devDependencies": {
-    "@sailfish/fonts": "workspace:*",
+    "@sailfish/fonts": "github:Sailfish-Studio/sailfish-fonts#master",
     "babel-core": "6.26.0",
     "babel-eslint": "^10.1.0",
     "babel-loader": "7.1.5",
