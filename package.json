@@ -7,7 +7,7 @@
   "main": "./src/index.js",
   "scripts": {
     "prepublishOnly": "npm run build",
-    "build": "npm run clean && webpack --progress --colors --bail",
+    "build": "vite build",
     "clean": "rimraf ./dist",
     "start": "webpack-dev-server",
     "test": "npm run test:lint && npm run test:unit",
@@ -44,11 +44,13 @@
     "webpack": "4.47.0",
     "webpack-cli": "3.3.12",
     "webpack-dev-server": "3.11.2",
-    "xmldom": "0.1.31"
+    "xmldom": "0.1.31",
+    "vite": "^8.4.2"
   },
   "overrides": {
     "webpack@4.47.0": {
       "terser-webpack-plugin": "^4.2.3"
     }
-  }
+  },
+  "packageManager": "bun@1.4.5"
 }
