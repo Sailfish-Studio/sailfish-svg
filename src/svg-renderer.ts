@@ -1,5 +1,13 @@
-import loadSvgString from './load-svg-string';
-import serializeSvgToString from './serialize-svg-to-string';
+import loadSvgString from './load-svg-string.ts';
+import serializeSvgToString from './serialize-svg-to-string.ts';
+
+/** Measured SVG "viewbox". */
+export interface SvgMeasurements {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
 
 /**
  * Main quirks-mode SVG rendering code.
@@ -7,78 +15,67 @@ import serializeSvgToString from './serialize-svg-to-string';
  */
 class SvgRenderer {
     /**
-     * Create a quirks-mode SVG renderer for a particular canvas.
-     * @param {HTMLCanvasElement} [canvas] An optional canvas element to draw to. If this is not provided, the renderer
-     * will create a new canvas.
-     * @constructor
+     * The canvas that this SVG renderer will render to.
      */
-    constructor (canvas) {
-        /**
-         * The canvas that this SVG renderer will render to.
-         * @type {HTMLCanvasElement}
-         * @private
-         */
+    private readonly _canvas: HTMLCanvasElement;
+    private readonly _context: CanvasRenderingContext2D | null;
+
+    /**
+     * The measurement box of the currently loaded SVG.
+     */
+    private _measurements: SvgMeasurements = {x: 0, y: 0, width: 0, height: 0};
+
+    /**
+     * The `<img>` element with the contents of the currently loaded SVG.
+     */
+    private _cachedImage: HTMLImageElement | null = null;
+
+    /** The currently loaded SVG DOM. */
+    private _svgTag: SVGSVGElement | null = null;
+
+    /**
+     * True if this renderer's current SVG is loaded and can be rendered to the canvas.
+     */
+    loaded = false;
+
+    /**
+     * Create a quirks-mode SVG renderer for a particular canvas.
+     * @param canvas An optional canvas element to draw to. If this is not provided, the renderer
+     * will create a new canvas.
+     */
+    constructor (canvas?: HTMLCanvasElement) {
         this._canvas = canvas || document.createElement('canvas');
         this._context = this._canvas.getContext('2d');
-
-        /**
-         * A measured SVG "viewbox"
-         * @typedef {object} SvgRenderer#SvgMeasurements
-         * @property {number} x - The left edge of the SVG viewbox.
-         * @property {number} y - The top edge of the SVG viewbox.
-         * @property {number} width - The width of the SVG viewbox.
-         * @property {number} height - The height of the SVG viewbox.
-         */
-
-        /**
-         * The measurement box of the currently loaded SVG.
-         * @type {SvgRenderer#SvgMeasurements}
-         * @private
-         */
-        this._measurements = {x: 0, y: 0, width: 0, height: 0};
-
-        /**
-         * The `<img>` element with the contents of the currently loaded SVG.
-         * @type {?HTMLImageElement}
-         * @private
-         */
-        this._cachedImage = null;
-
-        /**
-         * True if this renderer's current SVG is loaded and can be rendered to the canvas.
-         * @type {boolean}
-         */
-        this.loaded = false;
     }
 
     /**
-     * @returns {!HTMLCanvasElement} this renderer's target canvas.
+     * @returns this renderer's target canvas.
      */
-    get canvas () {
+    get canvas (): HTMLCanvasElement {
         return this._canvas;
     }
 
     /**
-     * @return {Array<number>} the natural size, in Scratch units, of this SVG.
+     * @return the natural size, in Scratch units, of this SVG.
      */
-    get size () {
+    get size (): number[] {
         return [this._measurements.width, this._measurements.height];
     }
 
     /**
-     * @return {Array<number>} the offset (upper left corner) of the SVG's view box.
+     * @return the offset (upper left corner) of the SVG's view box.
      */
-    get viewOffset () {
+    get viewOffset (): number[] {
         return [this._measurements.x, this._measurements.y];
     }
 
     /**
      * Load an SVG string and normalize it. All the steps before drawing/measuring.
-     * @param {!string} svgString String of SVG data to draw in quirks-mode.
-     * @param {?boolean} fromVersion2 True if we should perform conversion from
+     * @param svgString String of SVG data to draw in quirks-mode.
+     * @param fromVersion2 True if we should perform conversion from
      *     version 2 to version 3 svg.
      */
-    loadString (svgString, fromVersion2) {
+    loadString (svgString: string, fromVersion2?: boolean): void {
         // New svg string invalidates the cached image
         this._cachedImage = null;
         const svgTag = loadSvgString(svgString, fromVersion2);
@@ -94,24 +91,24 @@ class SvgRenderer {
 
     /**
      * Load an SVG string, normalize it, and prepare it for (synchronous) rendering.
-     * @param {!string} svgString String of SVG data to draw in quirks-mode.
-     * @param {?boolean} fromVersion2 True if we should perform conversion from version 2 to version 3 svg.
-     * @param {Function} [onFinish] - An optional callback to call when the SVG is loaded and can be rendered.
+     * @param svgString String of SVG data to draw in quirks-mode.
+     * @param fromVersion2 True if we should perform conversion from version 2 to version 3 svg.
+     * @param onFinish An optional callback to call when the SVG is loaded and can be rendered.
      */
-    loadSVG (svgString, fromVersion2, onFinish) {
+    loadSVG (svgString: string, fromVersion2?: boolean, onFinish?: () => void): void {
         this.loadString(svgString, fromVersion2);
         this._createSVGImage(onFinish);
     }
 
     /**
      * Creates an <img> element for the currently loaded SVG string, then calls the callback once it's loaded.
-     * @param {Function} [onFinish] - An optional callback to call when the <img> has loaded.
+     * @param onFinish An optional callback to call when the <img> has loaded.
      */
-    _createSVGImage (onFinish) {
+    _createSVGImage (onFinish?: () => void): void {
         if (this._cachedImage === null) this._cachedImage = new Image();
         const img = this._cachedImage;
 
-        img.onload = () => {
+        img.onload = (): void => {
             this.loaded = true;
             if (onFinish) onFinish();
         };
@@ -122,32 +119,33 @@ class SvgRenderer {
 
     /**
      * Serialize the active SVG DOM to a string.
-     * @param {?boolean} shouldInjectFonts True if fonts should be included in the SVG as
+     * @param shouldInjectFonts True if fonts should be included in the SVG as
      *     base64 data.
-     * @returns {string} String representing current SVG data.
+     * @returns String representing current SVG data.
      * @deprecated Use the standalone `serializeSvgToString` export instead.
      */
-    toString (shouldInjectFonts) {
+    toString (shouldInjectFonts?: boolean): string {
+        if (!this._svgTag) throw new Error('No SVG has been loaded');
         return serializeSvgToString(this._svgTag, shouldInjectFonts);
     }
 
     /**
      * Synchronously draw the loaded SVG to this renderer's `canvas`.
-     * @param {number} [scale] - Optionally, also scale the image by this factor.
+     * @param scale Optionally, also scale the image by this factor.
      */
-    draw (scale) {
+    draw (scale?: number): void {
         if (!this.loaded) throw new Error('SVG image has not finished loading');
         this._drawFromImage(scale);
     }
 
     /**
      * Draw to the canvas from a loaded image element.
-     * @param {number} [scale] - Optionally, also scale the image by this factor.
+     * @param scale Optionally, also scale the image by this factor.
      **/
-    _drawFromImage (scale) {
-        if (this._cachedImage === null) return;
+    _drawFromImage (scale?: number): void {
+        if (this._cachedImage === null || this._context === null) return;
 
-        const ratio = Number.isFinite(scale) ? scale : 1;
+        const ratio = Number.isFinite(scale) ? scale as number : 1;
         const bbox = this._measurements;
         this._canvas.width = bbox.width * ratio;
         this._canvas.height = bbox.height * ratio;

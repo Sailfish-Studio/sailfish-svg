@@ -6,8 +6,10 @@
 npm-*
 
 # Build
-dist/node
-/playground
+/dist
+
+# Generated test output
+/test/test-output
 
 # Editors
 /#*

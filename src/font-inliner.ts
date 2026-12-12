@@ -3,13 +3,17 @@
  */
 import getFonts from '@sailfish/fonts';
 
-const xmlEscape = str => str.replace(/[<>&'"]/g, c => {
+/** Object mapping custom font family names to `@font-face` CSS statements. */
+export type CustomFontFaces = Record<string, string>;
+
+const xmlEscape = (str: string): string => str.replace(/[<>&'"]/g, c => {
     switch (c) {
     case '<': return '&lt;';
     case '>': return '&gt;';
     case '&': return '&amp;';
     case '\'': return '&apos;';
     case '"': return '&quot;';
+    default: return c;
     }
 });
 
@@ -24,18 +28,18 @@ const xmlEscape = str => str.replace(/[<>&'"]/g, c => {
  *   // External stylesheet linked to by SVG: no effect.
  *   // Using a <link> or <style>@import</style> to link to font-family
  *   // injected into the document: no effect.
- * @param {string} svgString The string representation of the svg to modify
- * @param {object} [customFontFaces] Object mapping custom font families to @font-face statements.
- * @return {string} The svg with any needed fonts inlined
+ * @param svgString The string representation of the svg to modify
+ * @param customFontFaces Object mapping custom font families to @font-face statements.
+ * @return The svg with any needed fonts inlined
  */
-const inlineSvgFonts = function (svgString, customFontFaces = {}) {
+const inlineSvgFonts = function (svgString: string, customFontFaces: boolean | CustomFontFaces = {}): string {
     // Make it clear that this function only operates on strings.
     // If we don't explicitly throw this here, the function silently fails.
     if (typeof svgString !== 'string') {
         throw new Error('SVG to be inlined is not a string');
     }
 
-    const FONTS = {};
+    const FONTS: Record<string, string> = {};
     if (customFontFaces && typeof customFontFaces === 'object') {
         // The fonts in the document will be XML escaped
         for (const [families, style] of Object.entries(customFontFaces)) {
@@ -46,15 +50,15 @@ const inlineSvgFonts = function (svgString, customFontFaces = {}) {
         // We already know these don't need to be XML escaped
         Object.assign(FONTS, getFonts());
     } catch (e) {
-        // getFonts fails in tests because it uses some webpack tricks. This is safe to ignore.
+        // getFonts fails in tests because it uses some bundler tricks. This is safe to ignore.
     }
 
     // Collect fonts that need injection.
-    const fontsNeeded = new Set();
+    const fontsNeeded = new Set<string>();
     const fontRegex = /font-family="([^"]*)"/g;
     let matches = fontRegex.exec(svgString);
     while (matches) {
-        fontsNeeded.add(matches[1]);
+        fontsNeeded.add(matches[1] ?? '');
         matches = fontRegex.exec(svgString);
     }
     if (fontsNeeded.size > 0) {

@@ -10,6 +10,14 @@
  * All rights reserved.
  */
 
+/** A number formatter used when serializing numeric attribute values. */
+export interface AttributeFormatter {
+    number: (value: number) => string;
+}
+
+export type AttributeValue = string | number;
+export type AttributeMap = Record<string, AttributeValue>;
+
 /**
  * @name SvgElement
  * @namespace
@@ -17,18 +25,18 @@
  */
 class SvgElement {
     // SVG related namespaces
-    static get svg () {
+    static get svg (): string {
         return 'http://www.w3.org/2000/svg';
     }
-    static get xmlns () {
+    static get xmlns (): string {
         return 'http://www.w3.org/2000/xmlns';
     }
-    static get xlink () {
+    static get xlink (): string {
         return 'http://www.w3.org/1999/xlink';
     }
 
     // Mapping of attribute names to required namespaces:
-    static attributeNamespace () {
+    static attributeNamespace (): Record<string, string> {
         return {
             'href': SvgElement.xlink,
             'xlink': SvgElement.xmlns,
@@ -39,29 +47,31 @@ class SvgElement {
         };
     }
 
-    static create (tag, attributes, formatter) {
-        return SvgElement.set(document.createElementNS(SvgElement.svg, tag), attributes, formatter);
+    static create (tag: string, attributes?: AttributeMap, formatter?: AttributeFormatter): Element {
+        const node = document.createElementNS(SvgElement.svg, tag);
+        return SvgElement.set(node, attributes, formatter);
     }
 
-    static get (node, name) {
-        const namespace = SvgElement.attributeNamespace[name];
+    static get (node: Element, name: string): string | null {
+        const namespace = SvgElement.attributeNamespace()[name];
         const value = namespace ?
             node.getAttributeNS(namespace, name) :
             node.getAttribute(name);
         return value === 'null' ? null : value;
     }
 
-    static set (node, attributes, formatter) {
+    static set<T extends Element> (node: T, attributes?: AttributeMap, formatter?: AttributeFormatter): T {
+        if (!attributes) return node;
         for (const name in attributes) {
             let value = attributes[name];
-            const namespace = SvgElement.attributeNamespace[name];
+            const namespace = SvgElement.attributeNamespace()[name];
             if (typeof value === 'number' && formatter) {
                 value = formatter.number(value);
             }
             if (namespace) {
-                node.setAttributeNS(namespace, name, value);
+                node.setAttributeNS(namespace, name, String(value));
             } else {
-                node.setAttribute(name, value);
+                node.setAttribute(name, String(value));
             }
         }
         return node;

@@ -1,19 +1,40 @@
-import Matrix from 'transformation-matrix';
-import SvgElement from './svg-element';
-import log from './util/log';
+import * as Matrix from 'transformation-matrix';
+import type {Matrix as MatrixValue} from 'transformation-matrix';
+import SvgElement from './svg-element.ts';
+import log from './util/log.ts';
 
 /**
  * @fileOverview Apply transforms to match stroke width appearance in 2.0 and 3.0
  */
 
-const roundTo4Places = function (num) {
+interface Point {
+    x: number;
+    y: number;
+}
+
+/** Bounding box shape; `DOMRect` satisfies it structurally. */
+interface BBox {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+/** Radius/rotation triple of a transformed ellipse. */
+interface TransformedEllipse {
+    radiusX: number;
+    radiusY: number;
+    rotation: number;
+}
+
+const roundTo4Places = function (num: number): number {
     return Math.round(num * 1e4) / 1e4;
 };
 
 // Adapted from paper.js's Path.applyTransform
-const _parseTransform = function (domElement) {
+const _parseTransform = function (domElement: Element): MatrixValue {
     let matrix = Matrix.identity();
-    const string = domElement.attributes && domElement.attributes.transform && domElement.attributes.transform.value;
+    const string = domElement.getAttribute('transform');
     if (!string) return matrix;
     // https://www.w3.org/TR/SVG/types.html#DataTypeTransformList
     // Parse SVG transform string. First we split at /)\s*/, to separate
@@ -23,30 +44,36 @@ const _parseTransform = function (domElement) {
         if (!transform) break;
         // Command come before the '(', values after
         const parts = transform.split(/\(\s*/);
-        const command = parts[0].trim();
-        const v = parts[1].split(/[\s,]+/g);
+        const command = (parts[0] ?? '').trim();
+        const valuesPart = parts[1];
+        if (valuesPart === undefined) continue;
         // Convert values to floats
-        for (let j = 0; j < v.length; j++) {
-            v[j] = parseFloat(v[j]);
-        }
+        const v = valuesPart.split(/[\s,]+/g).map(parseFloat);
         switch (command) {
         case 'matrix':
-            matrix = Matrix.compose(matrix, {a: v[0], b: v[1], c: v[2], d: v[3], e: v[4], f: v[5]});
+            matrix = Matrix.compose(matrix, {
+                a: v[0] ?? 0,
+                b: v[1] ?? 0,
+                c: v[2] ?? 0,
+                d: v[3] ?? 0,
+                e: v[4] ?? 0,
+                f: v[5] ?? 0
+            });
             break;
         case 'rotate':
-            matrix = Matrix.compose(matrix, Matrix.rotateDEG(v[0], v[1] || 0, v[2] || 0));
+            matrix = Matrix.compose(matrix, Matrix.rotateDEG(v[0] ?? 0, v[1] || 0, v[2] || 0));
             break;
         case 'translate':
-            matrix = Matrix.compose(matrix, Matrix.translate(v[0], v[1] || 0));
+            matrix = Matrix.compose(matrix, Matrix.translate(v[0] ?? 0, v[1] || 0));
             break;
         case 'scale':
-            matrix = Matrix.compose(matrix, Matrix.scale(v[0], v[1] || v[0]));
+            matrix = Matrix.compose(matrix, Matrix.scale(v[0] ?? 0, v[1] || v[0] || 0));
             break;
         case 'skewX':
-            matrix = Matrix.compose(matrix, Matrix.skewDEG(v[0], 0));
+            matrix = Matrix.compose(matrix, Matrix.skew((v[0] ?? 0) * Math.PI / 180, 0));
             break;
         case 'skewY':
-            matrix = Matrix.compose(matrix, Matrix.skewDEG(0, v[0]));
+            matrix = Matrix.compose(matrix, Matrix.skew(0, (v[0] ?? 0) * Math.PI / 180));
             break;
         default:
             log.error(`Couldn't parse: ${command}`);
@@ -57,7 +84,7 @@ const _parseTransform = function (domElement) {
 
 // Adapted from paper.js's Matrix.decompose
 // Given a matrix, return the x and y scale factors of the matrix
-const _getScaleFactor = function (matrix) {
+const _getScaleFactor = function (matrix: MatrixValue): Point {
     const a = matrix.a;
     const b = matrix.b;
     const c = matrix.c;
@@ -78,7 +105,12 @@ const _getScaleFactor = function (matrix) {
 
 // Returns null if matrix is not invertible. Otherwise returns given ellipse
 // transformed by transform, an object {radiusX, radiusY, rotation}.
-const _calculateTransformedEllipse = function (radiusX, radiusY, theta, transform) {
+const _calculateTransformedEllipse = function (
+    radiusX: number,
+    radiusY: number,
+    theta: number,
+    transform: MatrixValue
+): TransformedEllipse | null {
     theta = -theta * Math.PI / 180;
     const a = transform.a;
     const b = -transform.c;
@@ -143,44 +175,47 @@ const _calculateTransformedEllipse = function (radiusX, radiusY, theta, transfor
 };
 
 // Adapted from paper.js's PathItem.setPathData
-const _transformPath = function (pathString, transform) {
-    if (!transform || Matrix.toString(transform) === Matrix.toString(Matrix.identity())) return pathString;
+const _transformPath = function (pathString: string, transform: MatrixValue): string {
+    if (!transform || Matrix.toString(transform) === Matrix.toString(Matrix.identity())) {
+        return pathString;
+    }
     // First split the path data into parts of command-coordinates pairs
     // Commands are any of these characters: mzlhvcsqta
-    const parts = pathString && pathString.match(/[mlhvcsqtaz][^mlhvcsqtaz]*/ig);
-    let coords;
+    const parts = pathString.match(/[mlhvcsqtaz][^mlhvcsqtaz]*/ig);
+    if (!parts) return '';
+    let coords: string[];
     let relative = false;
-    let previous;
-    let control;
-    let current = {x: 0, y: 0};
-    let start = {x: 0, y: 0};
+    let previous: string | undefined;
+    let control: Point | undefined;
+    let current: Point = {x: 0, y: 0};
+    let start: Point = {x: 0, y: 0};
     let result = '';
 
-    const getCoord = function (index, coord) {
-        let val = +coords[index];
+    const getCoord = function (index: number, coord: 'x' | 'y'): number {
+        let val = Number(coords[index]);
         if (relative) {
             val += current[coord];
         }
         return val;
     };
 
-    const getPoint = function (index) {
+    const getPoint = function (index: number): Point {
         return {x: getCoord(index, 'x'), y: getCoord(index + 1, 'y')};
     };
 
     // Returns the transformed point as a string
-    const getString = function (point) {
+    const getString = function (point: Point): string {
         const transformed = Matrix.applyToPoint(transform, point);
         return `${roundTo4Places(transformed.x)} ${roundTo4Places(transformed.y)} `;
     };
 
-    for (let i = 0, l = parts && parts.length; i < l; i++) {
-        const part = parts[i];
-        const command = part[0];
+    for (let i = 0, l = parts.length; i < l; i++) {
+        const part = parts[i] as string;
+        const command = part[0] as string;
         const lower = command.toLowerCase();
         // Match all coordinate values
-        coords = part.match(/[+-]?(?:\d*\.\d+|\d+\.?)(?:[eE][+-]?\d+)?/g);
-        const length = coords && coords.length;
+        coords = part.match(/[+-]?(?:\d*\.\d+|\d+\.?)(?:[eE][+-]?\d+)?/g) ?? [];
+        const length = coords.length;
         relative = command === lower;
         // Fix issues with z in the middle of SVG path data, not followed by
         // a m command, see paper.js#413:
@@ -228,8 +263,8 @@ const _transformPath = function (pathString, transform) {
         case 's':
             // Smooth cubic Bezier curve
             for (let j = 0; j < length; j += 4) {
-                const handle1 = /[cs]/.test(previous) ?
-                    {x: (current.x * 2) - control.x, y: (current.y * 2) - control.y} :
+                const handle1 = /[cs]/.test(previous ?? '') ?
+                    {x: (current.x * 2) - (control as Point).x, y: (current.y * 2) - (control as Point).y} :
                     current;
                 control = getPoint(j);
                 current = getPoint(j + 2);
@@ -249,8 +284,8 @@ const _transformPath = function (pathString, transform) {
         case 't':
             // Smooth quadratic Bezier curve
             for (let j = 0; j < length; j += 2) {
-                control = /[qt]/.test(previous) ?
-                    {x: (current.x * 2) - control.x, y: (current.y * 2) - control.y} :
+                control = /[qt]/.test(previous ?? '') ?
+                    {x: (current.x * 2) - (control as Point).x, y: (current.y * 2) - (control as Point).y} :
                     current;
                 current = getPoint(j);
 
@@ -262,11 +297,11 @@ const _transformPath = function (pathString, transform) {
             // Elliptical arc curve
             for (let j = 0; j < length; j += 7) {
                 current = getPoint(j + 5);
-                const rx = +coords[j];
-                const ry = +coords[j + 1];
-                const rotation = +coords[j + 2];
-                const largeArcFlag = +coords[j + 3];
-                let clockwiseFlag = +coords[j + 4];
+                const rx = Number(coords[j]);
+                const ry = Number(coords[j + 1]);
+                const rotation = Number(coords[j + 2]);
+                const largeArcFlag = Number(coords[j + 3]);
+                let clockwiseFlag = Number(coords[j + 4]);
                 const newEllipse = _calculateTransformedEllipse(rx, ry, rotation, transform);
                 const matrixScale = _getScaleFactor(transform);
                 if (newEllipse) {
@@ -297,32 +332,46 @@ const _transformPath = function (pathString, transform) {
 
 const GRAPHICS_ELEMENTS = ['circle', 'ellipse', 'image', 'line', 'path', 'polygon', 'polyline', 'rect', 'text', 'use'];
 const CONTAINER_ELEMENTS = ['a', 'defs', 'g', 'marker', 'glyph', 'missing-glyph', 'pattern', 'svg', 'switch', 'symbol'];
-const _isContainerElement = function (element) {
-    return element.tagName && CONTAINER_ELEMENTS.includes(element.tagName.toLowerCase());
+const _isContainerElement = function (element: Element): boolean {
+    return Boolean(element.tagName) && CONTAINER_ELEMENTS.includes(element.tagName.toLowerCase());
 };
-const _isGraphicsElement = function (element) {
-    return element.tagName && GRAPHICS_ELEMENTS.includes(element.tagName.toLowerCase());
+const _isGraphicsElement = function (element: Element): boolean {
+    return Boolean(element.tagName) && GRAPHICS_ELEMENTS.includes(element.tagName.toLowerCase());
 };
-const _isPathWithTransformAndStroke = function (element, strokeWidth) {
-    if (!element.attributes) return false;
-    strokeWidth = element.attributes['stroke-width'] ?
-        Number(element.attributes['stroke-width'].value) : Number(strokeWidth);
-    return strokeWidth &&
-        element.tagName && element.tagName.toLowerCase() === 'path' &&
-        element.attributes.d && element.attributes.d.value;
+const _isPathWithTransformAndStroke = function (element: Element, strokeWidth: number | string): boolean {
+    // Callers recurse through every child node, including text nodes.
+    if (element.nodeType !== 1) return false;
+    const ownStrokeWidth = element.getAttribute('stroke-width');
+    const resolvedStrokeWidth = ownStrokeWidth !== null ? Number(ownStrokeWidth) : Number(strokeWidth);
+    return Boolean(resolvedStrokeWidth) &&
+        Boolean(element.tagName) && element.tagName.toLowerCase() === 'path' &&
+        Boolean(element.getAttribute('d'));
 };
-const _quadraticMean = function (a, b) {
+const _quadraticMean = function (a: number, b: number): number {
     return Math.sqrt(((a * a) + (b * b)) / 2);
 };
 
-const _createGradient = function (gradientId, svgTag, bbox, matrix) {
+const _createGradient = function (
+    gradientId: string,
+    svgTag: SVGSVGElement,
+    bbox: BBox,
+    matrix: MatrixValue
+): string | null {
+    interface ValueOptions {
+        isString?: boolean;
+        allowNull?: boolean;
+        allowPercent?: boolean;
+        defaultValue?: string;
+    }
+
     // Adapted from Paper.js's SvgImport.getValue
-    const getValue = function (node, name, isString, allowNull, allowPercent, defaultValue) {
+    const getValue = function (node: Element, name: string, options: ValueOptions = {}): number | string | null {
+        const {isString = false, allowNull = false, allowPercent = false, defaultValue} = options;
         // Interpret value as number. Never return NaN, but 0 instead.
         // If the value is a sequence of numbers, parseFloat will
         // return the first occurring number, which is enough for now.
         let value = SvgElement.get(node, name);
-        let res;
+        let res: number | string | null;
         if (value === null) {
             if (defaultValue) {
                 res = defaultValue;
@@ -345,33 +394,77 @@ const _createGradient = function (gradientId, svgTag, bbox, matrix) {
         // Support for dimensions in percentage of the root size. If root-size
         // is not set (e.g. during <defs>), just scale the percentage value to
         // 0..1, as required by gradients with gradientUnits="objectBoundingBox"
-        if (/%\s*$/.test(value)) {
+        if (value !== null && /%\s*$/.test(value)) {
             const size = allowPercent ? 1 : bbox[/x|^width/.test(name) ? 'width' : 'height'];
-            return res / 100 * size;
+            const numericRes = typeof res === 'number' ? res : parseFloat(String(res));
+            return numericRes / 100 * size;
         }
         return res;
     };
-    const getPoint = function (node, x, y, allowNull, allowPercent, defaultX, defaultY) {
-        x = getValue(node, x || 'x', false, allowNull, allowPercent, defaultX);
-        y = getValue(node, y || 'y', false, allowNull, allowPercent, defaultY);
-        return allowNull && (x === null || y === null) ? null : {x, y};
+
+    const getStringValue = (node: Element, name: string): string => {
+        const value = getValue(node, name, {isString: true});
+        return typeof value === 'string' ? value : '';
     };
 
-    let defs = svgTag.getElementsByTagName('defs');
-    if (defs.length === 0) {
+    const toNumber = (value: number | string | null): number | null => {
+        if (typeof value === 'number') return value;
+        if (typeof value === 'string') return parseFloat(value);
+        return null;
+    };
+
+    const getNumberValue = (node: Element, name: string, options: ValueOptions = {}): number => {
+        // A string result can only come from a string `defaultValue` such as '1';
+        // the original JavaScript coerced it in arithmetic, so do that explicitly.
+        return toNumber(getValue(node, name, options)) ?? 0;
+    };
+
+    const getOptionalNumberValue = (node: Element, name: string, options: ValueOptions = {}): number | null => {
+        return toNumber(getValue(node, name, {...options, allowNull: true}));
+    };
+
+    const getPoint = function (
+        node: Element,
+        xName: string | undefined,
+        yName: string | undefined,
+        allowPercent: boolean,
+        defaultX?: string,
+        defaultY?: string
+    ): Point {
+        const x = getNumberValue(node, xName || 'x', {allowPercent, defaultValue: defaultX});
+        const y = getNumberValue(node, yName || 'y', {allowPercent, defaultValue: defaultY});
+        return {x, y};
+    };
+
+    const getOptionalPoint = function (
+        node: Element,
+        xName: string | undefined,
+        yName: string | undefined,
+        allowPercent: boolean,
+        defaultX?: string,
+        defaultY?: string
+    ): Point | null {
+        const x = getOptionalNumberValue(node, xName || 'x', {allowPercent, defaultValue: defaultX});
+        const y = getOptionalNumberValue(node, yName || 'y', {allowPercent, defaultValue: defaultY});
+        return x === null || y === null ? null : {x, y};
+    };
+
+    let defsElements = Array.from(svgTag.getElementsByTagName('defs'));
+    let defs: Element;
+    if (defsElements.length === 0) {
         defs = SvgElement.create('defs');
         svgTag.appendChild(defs);
     } else {
-        defs = defs[0];
+        defs = defsElements[0] as Element;
     }
 
     // Clone the old gradient. We'll make a new one, since the gradient might be reused elsewhere
     // with different transform matrix
     const oldGradient = svgTag.getElementById(gradientId);
-    if (!oldGradient) return;
+    if (!oldGradient) return null;
 
     const radial = oldGradient.tagName.toLowerCase() === 'radialgradient';
-    const newGradient = svgTag.getElementById(gradientId).cloneNode(true /* deep */);
+    const newGradient = oldGradient.cloneNode(true /* deep */) as Element;
 
     // Give the new gradient a new ID
     let matrixString = Matrix.toString(matrix);
@@ -386,28 +479,31 @@ const _createGradient = function (gradientId, svgTag, bbox, matrix) {
         return `url(#${newGradientId})`;
     }
 
-    const scaleToBounds = getValue(newGradient, 'gradientUnits', true) !==
+    const scaleToBounds = getStringValue(newGradient, 'gradientUnits') !==
                 'userSpaceOnUse';
-    let origin;
-    let destination;
-    let radius;
-    let focal;
+    let origin: Point;
+    // `destination`, `radius` and `focal` are only set (and read) by the branch
+    // matching the gradient type; the defaults are never observable.
+    let destination: Point = {x: 0, y: 0};
+    let radius = 0;
+    let focal: Point | null = null;
     if (radial) {
-        origin = getPoint(newGradient, 'cx', 'cy', false, scaleToBounds, '50%', '50%');
-        radius = getValue(newGradient, 'r', false, false, scaleToBounds, '50%');
-        focal = getPoint(newGradient, 'fx', 'fy', true, scaleToBounds);
+        origin = getPoint(newGradient, 'cx', 'cy', scaleToBounds, '50%', '50%');
+        radius = getNumberValue(newGradient, 'r', {allowPercent: scaleToBounds, defaultValue: '50%'});
+        focal = getOptionalPoint(newGradient, 'fx', 'fy', scaleToBounds);
     } else {
-        origin = getPoint(newGradient, 'x1', 'y1', false, scaleToBounds);
-        destination = getPoint(newGradient, 'x2', 'y2', false, scaleToBounds, '1');
+        origin = getPoint(newGradient, 'x1', 'y1', scaleToBounds);
+        destination = getPoint(newGradient, 'x2', 'y2', scaleToBounds, '1');
         if (origin.x === destination.x && origin.y === destination.y) {
             // If it's degenerate, use the color of the last stop, as described by
             // https://www.w3.org/TR/SVG/pservers.html#LinearGradientNotes
             const stops = newGradient.getElementsByTagName('stop');
-            if (!stops.length || !stops[stops.length - 1].attributes ||
-                    !stops[stops.length - 1].attributes['stop-color']) {
+            const lastStop = stops[stops.length - 1];
+            const stopColor = lastStop ? lastStop.getAttribute('stop-color') : null;
+            if (!lastStop || stopColor === null) {
                 return null;
             }
-            return stops[stops.length - 1].attributes['stop-color'].value;
+            return stopColor;
         }
     }
 
@@ -417,7 +513,7 @@ const _createGradient = function (gradientId, svgTag, bbox, matrix) {
         const boundsMatrix = Matrix.compose(Matrix.translate(bbox.x, bbox.y), Matrix.scale(bbox.width, bbox.height));
         origin = Matrix.applyToPoint(boundsMatrix, origin);
         if (destination) destination = Matrix.applyToPoint(boundsMatrix, destination);
-        if (radius) {
+        if (radius !== undefined) {
             radius = _quadraticMean(bbox.width, bbox.height) * radius;
         }
         if (focal) focal = Matrix.applyToPoint(boundsMatrix, focal);
@@ -429,10 +525,10 @@ const _createGradient = function (gradientId, svgTag, bbox, matrix) {
         radius = _quadraticMean(matrixScale.x, matrixScale.y) * radius;
         if (focal) focal = Matrix.applyToPoint(matrix, focal);
     } else {
-        const dot = (a, b) => (a.x * b.x) + (a.y * b.y);
-        const multiply = (coefficient, v) => ({x: coefficient * v.x, y: coefficient * v.y});
-        const add = (a, b) => ({x: a.x + b.x, y: a.y + b.y});
-        const subtract = (a, b) => ({x: a.x - b.x, y: a.y - b.y});
+        const dot = (a: Point, b: Point): number => (a.x * b.x) + (a.y * b.y);
+        const multiply = (coefficient: number, v: Point): Point => ({x: coefficient * v.x, y: coefficient * v.y});
+        const add = (a: Point, b: Point): Point => ({x: a.x + b.x, y: a.y + b.y});
+        const subtract = (a: Point, b: Point): Point => ({x: a.x - b.x, y: a.y - b.y});
 
         // The line through origin and gradientPerpendicular is the line at which the gradient starts
         let gradientPerpendicular = Math.abs(origin.x - destination.x) < 1e-8 ?
@@ -460,18 +556,18 @@ const _createGradient = function (gradientId, svgTag, bbox, matrix) {
 
     // Put values back into svg
     if (radial) {
-        newGradient.setAttribute('cx', roundTo4Places(origin.x));
-        newGradient.setAttribute('cy', roundTo4Places(origin.y));
-        newGradient.setAttribute('r', roundTo4Places(radius));
+        newGradient.setAttribute('cx', String(roundTo4Places(origin.x)));
+        newGradient.setAttribute('cy', String(roundTo4Places(origin.y)));
+        newGradient.setAttribute('r', String(roundTo4Places(radius)));
         if (focal) {
-            newGradient.setAttribute('fx', roundTo4Places(focal.x));
-            newGradient.setAttribute('fy', roundTo4Places(focal.y));
+            newGradient.setAttribute('fx', String(roundTo4Places(focal.x)));
+            newGradient.setAttribute('fy', String(roundTo4Places(focal.y)));
         }
     } else {
-        newGradient.setAttribute('x1', roundTo4Places(origin.x));
-        newGradient.setAttribute('y1', roundTo4Places(origin.y));
-        newGradient.setAttribute('x2', roundTo4Places(destination.x));
-        newGradient.setAttribute('y2', roundTo4Places(destination.y));
+        newGradient.setAttribute('x1', String(roundTo4Places(origin.x)));
+        newGradient.setAttribute('y1', String(roundTo4Places(origin.y)));
+        newGradient.setAttribute('x2', String(roundTo4Places(destination.x)));
+        newGradient.setAttribute('y2', String(roundTo4Places(destination.y)));
     }
     newGradient.setAttribute('gradientUnits', 'userSpaceOnUse');
     defs.appendChild(newGradient);
@@ -480,48 +576,44 @@ const _createGradient = function (gradientId, svgTag, bbox, matrix) {
 };
 
 // Adapted from paper.js's SvgImport.getDefinition
-const _parseUrl = (value, windowRef) => {
+const _parseUrl = (value: string | null, windowRef: Window): string | null => {
     // When url() comes from a style property, '#'' seems to be missing on
     // WebKit. We also get variations of quotes or no quotes, single or
     // double, so handle it all with one regular expression:
     const match = value && value.match(/\((?:["'#]*)([^"')]+)/);
     const name = match && match[1];
-    const res = name && windowRef ?
-        // This is required by Firefox, which can produce absolute
-        // urls for local gradients, see paperjs#1001:
-        name.replace(`${windowRef.location.href.split('#')[0]}#`, '') :
+    if (!name) return null;
+    // This is required by Firefox, which can produce absolute
+    // urls for local gradients, see paperjs#1001:
+    const documentHref = windowRef.location.href.split('#')[0] ?? '';
+    return windowRef ?
+        name.replace(`${documentHref}#`, '') :
         name;
-    return res;
 };
 
-/** @type {Record<string, DOMRect>} */
-const pathBBoxCache = Object.create(null);
-/** @type {HTMLElement} */
-let svgSpotOuter = null;
-/** @type {SVGSVGElement} */
-let svgSpotSVG = null;
-/** @type {SVGPathElement} */
-let svgSpotPath = null;
+/** @type {Record<string, BBox>} */
+const pathBBoxCache: Record<string, BBox> = Object.create(null);
+/** @type {HTMLElement|null} */
+let svgSpotOuter: HTMLElement | null = null;
+/** @type {SVGSVGElement|null} */
+let svgSpotSVG: SVGSVGElement | null = null;
+/** @type {SVGPathElement|null} */
+let svgSpotPath: SVGPathElement | null = null;
 
-/**
- * @param {SVGPathElement} element The SVG <path> element
- * @param {Window} windowRef Window object
- * @returns {DOMRect} Bounding box
- */
-const getPathBBox = (element, windowRef) => {
-    const d = element.attributes.d.value;
+const getPathBBox = (element: Element, windowRef: Window): BBox => {
+    const d = element.getAttribute('d') ?? '';
     if (Object.prototype.hasOwnProperty.call(pathBBoxCache, d)) {
-        return pathBBoxCache[d];
+        return pathBBoxCache[d] as BBox;
     }
 
     // Re-use the elements when we can. Repeatededly appending and removing elements
     // can cause performance problems with browser extensions that heavily use
     // MutationObserver.
-    if (!svgSpotOuter) {
+    if (!svgSpotOuter || !svgSpotSVG || !svgSpotPath) {
         const doc = windowRef.document;
         svgSpotOuter = doc.createElement('span');
-        svgSpotSVG = doc.createElementNS(SvgElement.svg, 'svg');
-        svgSpotPath = doc.createElementNS(SvgElement.svg, 'path');
+        svgSpotSVG = doc.createElementNS(SvgElement.svg, 'svg') as unknown as SVGSVGElement;
+        svgSpotPath = doc.createElementNS(SvgElement.svg, 'path') as unknown as SVGPathElement;
 
         // Our test element needs to be in the document and not display: none
         // when we call getBBox().
@@ -530,7 +622,7 @@ const getPathBBox = (element, windowRef) => {
         svgSpotOuter.style.position = 'absolute';
         svgSpotOuter.style.top = '-10000px';
         svgSpotOuter.style.left = '-10000px';
-        svgSpotOuter.ariaHidden = true;
+        svgSpotOuter.ariaHidden = 'true';
 
         svgSpotSVG.appendChild(svgSpotPath);
         svgSpotOuter.appendChild(svgSpotSVG);
@@ -558,95 +650,109 @@ const getPathBBox = (element, windowRef) => {
  * around the shapes. Note that this doens't just change stroke widths, it
  * changes path data and attributes throughout the SVG.
  *
- * @param {SVGElement} svgTag The SVG dom object
- * @param {Window} windowRef The window to use. Need to pass in for
+ * @param svgTag The SVG dom object
+ * @param windowRef The window to use. Need to pass in for
  *     tests to work, as they get angry at even the mention of window.
- * @param {object} bboxForTesting The bounds to use. Need to pass in for
+ * @param bboxForTesting The bounds to use. Need to pass in for
  *     tests only, because getBBox doesn't work in Node. This should
  *     be the bounds of the svgTag without including stroke width or transforms.
  * @return {void}
  */
-const transformStrokeWidths = function (svgTag, windowRef, bboxForTesting) {
+const transformStrokeWidths = function (svgTag: Element, windowRef: Window, bboxForTesting?: BBox): void {
     const inherited = Matrix.identity();
 
-    const applyTransforms = (element, matrix, strokeWidth, fill, stroke) => {
+    const applyTransforms = (
+        element: Element,
+        matrix: MatrixValue,
+        strokeWidth: number | string,
+        fill?: string,
+        stroke?: string
+    ): void => {
         if (_isContainerElement(element)) {
             // Push fills and stroke width down to leaves
-            if (element.attributes['stroke-width']) {
-                strokeWidth = element.attributes['stroke-width'].value;
+            const ownStrokeWidth = element.getAttribute('stroke-width');
+            if (ownStrokeWidth !== null) {
+                strokeWidth = ownStrokeWidth;
             }
-            if (element.attributes) {
-                if (element.attributes.fill) fill = element.attributes.fill.value;
-                if (element.attributes.stroke) stroke = element.attributes.stroke.value;
-            }
+            const ownFill = element.getAttribute('fill');
+            if (ownFill !== null) fill = ownFill;
+            const ownStroke = element.getAttribute('stroke');
+            if (ownStroke !== null) stroke = ownStroke;
 
             // If any child nodes don't take attributes, leave the attributes
             // at the parent level.
             for (let i = 0; i < element.childNodes.length; i++) {
-                applyTransforms(
-                    element.childNodes[i],
-                    Matrix.compose(matrix, _parseTransform(element)),
-                    strokeWidth,
-                    fill,
-                    stroke
-                );
+                const child = element.childNodes[i];
+                if (child) {
+                    applyTransforms(
+                        child as Element,
+                        Matrix.compose(matrix, _parseTransform(element)),
+                        strokeWidth,
+                        fill,
+                        stroke
+                    );
+                }
             }
             element.removeAttribute('transform');
             element.removeAttribute('stroke-width');
             element.removeAttribute('fill');
             element.removeAttribute('stroke');
         } else if (_isPathWithTransformAndStroke(element, strokeWidth)) {
-            if (element.attributes['stroke-width']) {
-                strokeWidth = element.attributes['stroke-width'].value;
+            const ownStrokeWidth = element.getAttribute('stroke-width');
+            if (ownStrokeWidth !== null) {
+                strokeWidth = ownStrokeWidth;
             }
-            if (element.attributes.fill) fill = element.attributes.fill.value;
-            if (element.attributes.stroke) stroke = element.attributes.stroke.value;
+            const ownFill = element.getAttribute('fill');
+            if (ownFill !== null) fill = ownFill;
+            const ownStroke = element.getAttribute('stroke');
+            if (ownStroke !== null) stroke = ownStroke;
             matrix = Matrix.compose(matrix, _parseTransform(element));
             if (Matrix.toString(matrix) === Matrix.toString(Matrix.identity())) {
                 element.removeAttribute('transform');
-                element.setAttribute('stroke-width', strokeWidth);
+                element.setAttribute('stroke-width', String(strokeWidth));
                 if (fill) element.setAttribute('fill', fill);
                 if (stroke) element.setAttribute('stroke', stroke);
                 return;
             }
 
             // Transform gradient
-            const fillGradientId = _parseUrl(fill, windowRef);
-            const strokeGradientId = _parseUrl(stroke, windowRef);
+            const fillGradientId = _parseUrl(fill ?? null, windowRef);
+            const strokeGradientId = _parseUrl(stroke ?? null, windowRef);
 
             if (fillGradientId || strokeGradientId) {
                 // Need path bounds to transform gradient
                 const bbox = bboxForTesting || getPathBBox(element, windowRef);
 
                 if (fillGradientId) {
-                    const newFillRef = _createGradient(fillGradientId, svgTag, bbox, matrix);
+                    const newFillRef = _createGradient(fillGradientId, svgTag as SVGSVGElement, bbox, matrix);
                     if (newFillRef) fill = newFillRef;
                 }
 
                 if (strokeGradientId) {
-                    const newStrokeRef = _createGradient(strokeGradientId, svgTag, bbox, matrix);
+                    const newStrokeRef = _createGradient(strokeGradientId, svgTag as SVGSVGElement, bbox, matrix);
                     if (newStrokeRef) stroke = newStrokeRef;
                 }
             }
 
             // Transform path data
-            element.setAttribute('d', _transformPath(element.attributes.d.value, matrix));
+            element.setAttribute('d', _transformPath(element.getAttribute('d') ?? '', matrix));
             element.removeAttribute('transform');
 
             // Transform stroke width
             const matrixScale = _getScaleFactor(matrix);
-            element.setAttribute('stroke-width', _quadraticMean(matrixScale.x, matrixScale.y) * strokeWidth);
+            element.setAttribute('stroke-width',
+                String(_quadraticMean(matrixScale.x, matrixScale.y) * Number(strokeWidth)));
             if (fill) element.setAttribute('fill', fill);
             if (stroke) element.setAttribute('stroke', stroke);
         } else if (_isGraphicsElement(element)) {
             // Push stroke width, fill, and stroke down to leaves
-            if (strokeWidth && !element.attributes['stroke-width']) {
-                element.setAttribute('stroke-width', strokeWidth);
+            if (strokeWidth && !element.getAttribute('stroke-width')) {
+                element.setAttribute('stroke-width', String(strokeWidth));
             }
-            if (fill && !element.attributes.fill) {
+            if (fill && !element.getAttribute('fill')) {
                 element.setAttribute('fill', fill);
             }
-            if (stroke && !element.attributes.stroke) {
+            if (stroke && !element.getAttribute('stroke')) {
                 element.setAttribute('stroke', stroke);
             }
 

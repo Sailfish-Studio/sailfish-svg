@@ -4,41 +4,50 @@
   "description": "SVG renderer for Scratch",
   "author": "Sailfish Studio",
   "license": "MPL-2.0",
-  "main": "./src/index.js",
+  "type": "module",
+  "main": "./src/index.ts",
+  "module": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
   "scripts": {
-    "prepublishOnly": "npm run build",
+    "prepublishOnly": "bun run build",
     "build": "vite build",
-    "clean": "rimraf ./dist",
-    "test": "npm run test:lint && npm run test:unit",
-    "test:lint": "eslint . --ext .js",
-    "test:unit": "tap ./test/*.js"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "peerDependencies": {
     "@sailfish/fonts": "github:Sailfish-Studio/sailfish-fonts#master"
   },
   "dependencies": {
-    "base64-js": "1.2.1",
-    "dompurify": "^3.4.5",
-    "transformation-matrix": "1.15.0",
-    "@sailfish/nanolog": "github:Sailfish-Studio/sailfish-nanolog#main"
+    "@sailfish/nanolog": "github:Sailfish-Studio/sailfish-nanolog#main",
+    "base64-js": "^1.5.1",
+    "dompurify": "^3.5.1",
+    "transformation-matrix": "^3.1.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@sailfish/fonts": "github:Sailfish-Studio/sailfish-fonts#master",
-    "eslint": "8.55.0",
-    "eslint-config-scratch": "9.0.3",
-    "eslint-plugin-import": "2.29.0",
-    "jsdom": "13.2.0",
-    "json": "9.0.6",
-    "lodash.defaultsdeep": "4.6.1",
-    "tap": "11.1.5",
-    "xmldom": "0.1.31",
-    "vite": "^8.4.2"
+    "@types/node": "^26.6.12",
+    "@xmldom/xmldom": "^0.9.12",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "jsdom": "^31.2.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   },
-  "overrides": {
-    "webpack@4.47.0": {
-      "terser-webpack-plugin": "^4.2.3"
-    }
-  },
-  "packageManager": "bun@1.4.5",
-  "type": "module"
+  "packageManager": "bun@1.4.5"
 }

@@ -1,23 +1,29 @@
 import DOMPurify from 'dompurify';
-import SvgElement from './svg-element';
-import convertFonts from './font-converter';
-import fixupSvgString from './fixup-svg-string';
-import transformStrokeWidths from './transform-applier';
-import getSandbox from './tw-svg-sandbox';
+import SvgElement from './svg-element.ts';
+import convertFonts from './font-converter.ts';
+import fixupSvgString from './fixup-svg-string.ts';
+import transformStrokeWidths from './transform-applier.ts';
+import getSandbox from './tw-svg-sandbox.ts';
+
+/** Structural shape of the SVG transform APIs this module pokes at. */
+type TransformableSVGElement = SVGGraphicsElement;
 
 /**
- * @param {SVGElement} svgTag the tag to search within
- * @param {string} [tagName] svg tag to search for (or collect all elements if not given)
- * @return {Array} a list of elements with the given tagname
+ * @param svgTag the tag to search within
+ * @param tagName svg tag to search for (or collect all elements if not given)
+ * @return a list of elements with the given tagname
  */
-const collectElements = (svgTag, tagName) => {
-    const elts = [];
-    const collectElementsInner = domElement => {
-        if ((domElement.localName === tagName || typeof tagName === 'undefined') && domElement.getAttribute) {
-            elts.push(domElement);
+const collectElements = (svgTag: Element, tagName?: string): Element[] => {
+    const elts: Element[] = [];
+    const collectElementsInner = (node: Node): void => {
+        if (node.nodeType === 1) {
+            const domElement = node as Element;
+            if (domElement.localName === tagName || typeof tagName === 'undefined') {
+                elts.push(domElement);
+            }
         }
-        for (let i = 0; i < domElement.childNodes.length; i++) {
-            collectElementsInner(domElement.childNodes[i]);
+        for (const child of Array.from(node.childNodes)) {
+            collectElementsInner(child);
         }
     };
     collectElementsInner(svgTag);
@@ -27,9 +33,9 @@ const collectElements = (svgTag, tagName) => {
 /**
  * Fix SVGs to comply with SVG spec. Scratch 2 defaults to x2 = 0 when x2 is missing, but
  * SVG defaults to x2 = 1 when missing.
- * @param {SVGSVGElement} svgTag the SVG tag to apply the transformation to
+ * @param svgTag the SVG tag to apply the transformation to
  */
-const transformGradients = svgTag => {
+const transformGradients = (svgTag: SVGSVGElement): void => {
     const linearGradientElements = collectElements(svgTag, 'linearGradient');
 
     // For each gradient element, supply x2 if necessary.
@@ -43,9 +49,9 @@ const transformGradients = svgTag => {
 /**
  * Fix SVGs to match appearance in Scratch 2, which used nearest neighbor scaling for bitmaps
  * within SVGs.
- * @param {SVGSVGElement} svgTag the SVG tag to apply the transformation to
+ * @param svgTag the SVG tag to apply the transformation to
  */
-const transformImages = svgTag => {
+const transformImages = (svgTag: SVGSVGElement): void => {
     const imageElements = collectElements(svgTag, 'image');
 
     // For each image element, set image rendering to pixelated
@@ -67,17 +73,17 @@ const transformImages = svgTag => {
  * 2. Alignment is set to `text-before-edge`.
  * 3. Line-breaks are converted to explicit <tspan> elements.
  * 4. Any required fonts are injected.
- * @param {SVGSVGElement} svgTag the SVG tag to apply the transformation to
+ * @param svgTag the SVG tag to apply the transformation to
  */
-const transformText = svgTag => {
+const transformText = (svgTag: SVGSVGElement): void => {
     // Collect all text elements into a list.
-    const textElements = [];
-    const collectText = domElement => {
-        if (domElement.localName === 'text') {
-            textElements.push(domElement);
+    const textElements: Element[] = [];
+    const collectText = (domElement: Node): void => {
+        if (domElement.nodeType === 1 && (domElement as Element).localName === 'text') {
+            textElements.push(domElement as Element);
         }
-        for (let i = 0; i < domElement.childNodes.length; i++) {
-            collectText(domElement.childNodes[i]);
+        for (const child of Array.from(domElement.childNodes)) {
+            collectText(child);
         }
     };
     collectText(svgTag);
@@ -101,7 +107,7 @@ const transformText = svgTag => {
         // Only fix if text does not have child tspans.
         // @todo this will not work for font sizes with units such as em, percent
         // However, text made in scratch 2 should only ever export size 22 font.
-        const fontSize = parseFloat(textElement.getAttribute('font-size'));
+        const fontSize = parseFloat(textElement.getAttribute('font-size') ?? '18');
         const tx = 2;
         let ty = 0;
         let spacing = 1.2;
@@ -131,13 +137,14 @@ const transformText = svgTag => {
             ty = -4 * fontSize / 22;
         }
 
-        if (textElement.transform.baseVal.numberOfItems === 0) {
+        const transformable = textElement as TransformableSVGElement;
+        if (transformable.transform.baseVal.numberOfItems === 0) {
             const transform = svgTag.createSVGTransform();
-            textElement.transform.baseVal.appendItem(transform);
+            transformable.transform.baseVal.appendItem(transform);
         }
 
         // Right multiply matrix by a translation of (tx, ty)
-        const mtx = textElement.transform.baseVal.getItem(0).matrix;
+        const mtx = transformable.transform.baseVal.getItem(0).matrix;
         mtx.e += (mtx.a * tx) + (mtx.c * ty);
         mtx.f += (mtx.b * tx) + (mtx.d * ty);
 
@@ -163,13 +170,14 @@ const transformText = svgTag => {
  * it is by default a stroke-width of 1.
  * This is used to enlarge the computed bounding box, which doesn't take
  * stroke width into account.
- * @param {SVGSVGElement} rootNode The root SVG node to traverse.
- * @return {number} The largest stroke width in the SVG.
+ * @param rootNode The root SVG node to traverse.
+ * @return The largest stroke width in the SVG.
  */
-const findLargestStrokeWidth = rootNode => {
+const findLargestStrokeWidth = (rootNode: SVGSVGElement): number => {
     let largestStrokeWidth = 0;
-    const collectStrokeWidths = domElement => {
-        if (domElement.getAttribute) {
+    const collectStrokeWidths = (node: Node): void => {
+        if (node.nodeType === 1) {
+            const domElement = node as Element;
             if (domElement.getAttribute('stroke')) {
                 largestStrokeWidth = Math.max(largestStrokeWidth, 1);
             }
@@ -180,8 +188,8 @@ const findLargestStrokeWidth = rootNode => {
                 );
             }
         }
-        for (let i = 0; i < domElement.childNodes.length; i++) {
-            collectStrokeWidths(domElement.childNodes[i]);
+        for (const child of Array.from(node.childNodes)) {
+            collectStrokeWidths(child);
         }
     };
     collectStrokeWidths(rootNode);
@@ -201,9 +209,9 @@ const findLargestStrokeWidth = rootNode => {
  * attributes and then drawing (Firefox won't draw anything),
  * or inflating them and then measuring a canvas. But this seems to be
  * a natural and performant way.
- * @param {SVGSVGElement} svgTag the SVG tag to apply the transformation to
+ * @param svgTag the SVG tag to apply the transformation to
  */
-const transformMeasurements = svgTag => {
+const transformMeasurements = (svgTag: SVGSVGElement): void => {
     const sandbox = getSandbox();
 
     // Append the SVG dom to the document.
@@ -225,14 +233,16 @@ const transformMeasurements = svgTag => {
         // Allow data URI in image tags (e.g. SVGs converted from bitmap)
         ADD_DATA_URI_TAGS: ['image']
     });
-    let bbox;
+    let bbox: DOMRect;
     try {
         // Insert sanitized value.
         svgSpot.innerHTML = sanitizedValue;
         sandbox.appendChild(svgSpot);
         // Take the bounding box. We have to get elements via svgSpot
         // because we added it via innerHTML.
-        bbox = svgSpot.children[0].getBBox();
+        const svgChild = svgSpot.children[0];
+        if (!svgChild) throw new Error('Sanitized SVG produced no element.');
+        bbox = (svgChild as SVGGraphicsElement).getBBox();
     } finally {
         // Always destroy the element, even if, for example, getBBox throws.
         sandbox.removeChild(svgSpot);
@@ -255,8 +265,8 @@ const transformMeasurements = svgTag => {
     const y = bbox.y - halfStrokeWidth;
 
     // Set the correct measurements on the SVG tag
-    svgTag.setAttribute('width', width);
-    svgTag.setAttribute('height', height);
+    svgTag.setAttribute('width', `${width}`);
+    svgTag.setAttribute('height', `${height}`);
     svgTag.setAttribute('viewBox',
         `${x} ${y} ${width} ${height}`);
 };
@@ -264,27 +274,28 @@ const transformMeasurements = svgTag => {
 /**
  * Find all instances of a URL-referenced `stroke` in the svg. In 2.0, all gradient strokes
  * have a round `stroke-linejoin` and `stroke-linecap`... for some reason.
- * @param {SVGSVGElement} svgTag the SVG tag to apply the transformation to
+ * @param svgTag the SVG tag to apply the transformation to
  */
-const setGradientStrokeRoundedness = svgTag => {
+const setGradientStrokeRoundedness = (svgTag: SVGSVGElement): void => {
     const elements = collectElements(svgTag);
 
     for (const elt of elements) {
-        if (!elt.style) continue;
-        const stroke = elt.style.stroke || elt.getAttribute('stroke');
+        const styledElement = elt as SVGElement;
+        if (!styledElement.style) continue;
+        const stroke = styledElement.style.stroke || elt.getAttribute('stroke');
         if (stroke && stroke.match(/^url\(#.*\)$/)) {
-            elt.style['stroke-linejoin'] = 'round';
-            elt.style['stroke-linecap'] = 'round';
+            styledElement.style.setProperty('stroke-linejoin', 'round');
+            styledElement.style.setProperty('stroke-linecap', 'round');
         }
     }
 };
 
 /**
  * In-place, convert passed SVG to something consistent that will be rendered the way we want them to be.
- * @param {SVGSvgElement} svgTag root SVG node to operate upon
- * @param {boolean} [fromVersion2] True if we should perform conversion from version 2 to version 3 svg.
+ * @param svgTag root SVG node to operate upon
+ * @param fromVersion2 True if we should perform conversion from version 2 to version 3 svg.
  */
-const normalizeSvg = (svgTag, fromVersion2) => {
+const normalizeSvg = (svgTag: SVGSVGElement, fromVersion2?: boolean): void => {
     if (fromVersion2) {
         // Fix gradients. Scratch 2 exports no x2 when x2 = 0, but
         // SVG default is that x2 is 1. This must be done before
@@ -305,8 +316,8 @@ const normalizeSvg = (svgTag, fromVersion2) => {
         // Renderer expects a view box.
         transformMeasurements(svgTag);
     } else if (!svgTag.getAttribute('width') || !svgTag.getAttribute('height')) {
-        svgTag.setAttribute('width', svgTag.viewBox.baseVal.width);
-        svgTag.setAttribute('height', svgTag.viewBox.baseVal.height);
+        svgTag.setAttribute('width', `${svgTag.viewBox.baseVal.width}`);
+        svgTag.setAttribute('height', `${svgTag.viewBox.baseVal.height}`);
     }
 };
 
@@ -316,11 +327,11 @@ const normalizeSvg = (svgTag, fromVersion2) => {
  * The returned SVG will be guaranteed to always have a `width`, `height` and `viewBox`.
  * In addition, if the `fromVersion2` parameter is `true`, several "quirks-mode" transformations will be applied which
  * mimic Scratch 2.0's SVG rendering.
- * @param {!string} svgString String of SVG data to draw in quirks-mode.
- * @param {boolean} [fromVersion2] True if we should perform conversion from version 2 to version 3 svg.
- * @return {SVGSVGElement} The normalized SVG element.
+ * @param svgString String of SVG data to draw in quirks-mode.
+ * @param fromVersion2 True if we should perform conversion from version 2 to version 3 svg.
+ * @return The normalized SVG element.
  */
-const loadSvgString = (svgString, fromVersion2) => {
+const loadSvgString = (svgString: string, fromVersion2?: boolean): SVGSVGElement => {
     // Parse string into SVG XML.
     const parser = new DOMParser();
     svgString = fixupSvgString(svgString);
@@ -329,7 +340,7 @@ const loadSvgString = (svgString, fromVersion2) => {
         svgDom.documentElement.localName !== 'svg') {
         throw new Error('Document does not appear to be SVG.');
     }
-    const svgTag = svgDom.documentElement;
+    const svgTag = svgDom.documentElement as unknown as SVGSVGElement;
     normalizeSvg(svgTag, fromVersion2);
     return svgTag;
 };

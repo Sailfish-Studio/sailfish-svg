@@ -3,11 +3,10 @@
  * output, then vanilla scratch-svg-renderer will fail to draw anything on the stage.
  * Based on: https://github.com/ScratchAddons/ScratchAddons/pull/748
  * Upstream bug: https://github.com/scratchfoundation/scratch-svg-renderer/issues/124
- * Example: https://scratch.mit.edu/projects/447085841/
- * @param {SVGSVGElement} svgTag <svg> element, modified in-place.
- * @returns {boolean} True if a change was made.
+ * @param svgTag <svg> element, modified in-place.
+ * @returns True if a change was made.
  */
-const removeWidthAndHeight100Percent = svgTag => {
+const removeWidthAndHeight100Percent = (svgTag: SVGSVGElement): boolean => {
     if (svgTag.getAttribute('width') === '100%' && svgTag.getAttribute('height') === '100%') {
         svgTag.removeAttribute('width');
         svgTag.removeAttribute('height');
@@ -21,30 +20,27 @@ const removeWidthAndHeight100Percent = svgTag => {
  * set instead of both. While this is fixed in our paper.js fork, to ensure the project looks
  * correct if someone imports the project into vanilla, we'll add the missing attribute.
  * Upstream bug: https://github.com/paperjs/paper.js/issues/1863
- * @param {SVGSVGElement} svgTag <svg> element, modified in-place.
- * @returns {boolean} True if a change was made.
+ * @param svgTag <svg> element, modified in-place.
+ * @returns True if a change was made.
  */
-const workaroundPaperRoundedRectangleBug = svgTag => {
+const workaroundPaperRoundedRectangleBug = (svgTag: SVGSVGElement): boolean => {
     let changed = false;
 
-    /**
-     * @param {SVGElement} element SVG element, modified in-place.
-     */
-    const recurse = element => {
+    const recurse = (element: Element): void => {
         if (element.tagName === 'rect') {
             if (element.hasAttribute('rx') && !element.hasAttribute('ry')) {
                 changed = true;
-                element.setAttribute('ry', element.getAttribute('rx'));
+                element.setAttribute('ry', element.getAttribute('rx') ?? '');
             } else if (element.hasAttribute('ry') && !element.hasAttribute('rx')) {
                 changed = true;
-                element.setAttribute('rx', element.getAttribute('ry'));
+                element.setAttribute('rx', element.getAttribute('ry') ?? '');
             }
         }
 
         const childNodes = element.childNodes;
         if (childNodes) {
-            for (let i = 0; i < childNodes.length; i++) {
-                recurse(childNodes[i]);
+            for (const child of Array.from(childNodes)) {
+                recurse(child as Element);
             }
         }
     };
@@ -57,13 +53,22 @@ const workaroundPaperRoundedRectangleBug = svgTag => {
  * Applies fixes to an SVG to improve how it will behave in vanilla Scratch.
  * Unlike the regular loadSvgString(), this should be called once when the SVG
  * is first imported instead of each time the SVG loads.
- * @param {Uint8Array} rawData Raw SVG bytes
- * @returns {Uint8Array} Fixed SVG bytes. Could be the same object as `rawData`
+ * @param rawData Raw SVG bytes
+ * @returns Fixed SVG bytes. Could be the same object as `rawData`
  */
-const fixForVanilla = rawData => {
+const fixForVanilla = (rawData: Uint8Array): Uint8Array => {
     const decoded = new TextDecoder().decode(rawData);
-    const svgDom = new DOMParser().parseFromString(decoded, 'image/svg+xml');
-    const svgTag = svgDom.documentElement;
+    let svgDom: Document;
+    try {
+        svgDom = new DOMParser().parseFromString(decoded, 'image/svg+xml');
+    } catch (e) {
+        // Neither fix below can be applied to XML we cannot parse. The old,
+        // lenient parser used to recover from these documents; the maintained
+        // parser rejects them. Returning the input untouched keeps importing a
+        // malformed file from crashing the caller.
+        return rawData;
+    }
+    const svgTag = svgDom.documentElement as unknown as SVGSVGElement;
 
     let changed = false;
     // To avoid short-circuiting, call the function on the left side of the ||

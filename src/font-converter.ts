@@ -4,18 +4,17 @@
 
 /**
  * Given an SVG, replace Scratch 2.0 fonts with new 3.0 fonts. Add defaults where there are none.
- * @param {SVGElement} svgTag The SVG dom object
- * @return {void}
+ * @param svgTag The SVG dom object
  */
-const convertFonts = function (svgTag) {
+const convertFonts = function (svgTag: Element): void {
     // Collect all text elements into a list.
-    const textElements = [];
-    const collectText = domElement => {
-        if (domElement.localName === 'text') {
-            textElements.push(domElement);
+    const textElements: Element[] = [];
+    const collectText = (domElement: Node): void => {
+        if (domElement.nodeType === 1 && (domElement as Element).localName === 'text') {
+            textElements.push(domElement as Element);
         }
-        for (let i = 0; i < domElement.childNodes.length; i++) {
-            collectText(domElement.childNodes[i]);
+        for (const child of Array.from(domElement.childNodes)) {
+            collectText(child);
         }
     };
     collectText(svgTag);

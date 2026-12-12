@@ -1,36 +1,37 @@
 /** @type {HTMLIFrameElement|null} */
-let iframe = null;
+let iframe: HTMLIFrameElement | null = null;
 
 /**
- * @returns {HTMLElement} Safe place to insert possibly dangerous SVG.
+ * @returns Safe place to insert possibly dangerous SVG.
  */
-const getSandbox = () => {
+const getSandbox = (): HTMLElement => {
     if (!iframe) {
-        iframe = document.createElement('iframe');
-        iframe.className = 'scratch-svg-renderer-sandbox';
+        const sandboxIframe = document.createElement('iframe');
+        iframe = sandboxIframe;
+        sandboxIframe.className = 'scratch-svg-renderer-sandbox';
 
         // iframe must be same-origin so we can append elements into it directly.
         // By not including allow-scripts, the page itself won't be able to run anything, though
         // we can still access it.
-        iframe.sandbox = 'allow-same-origin';
+        sandboxIframe.sandbox = 'allow-same-origin';
 
         // If iframe has display: none then Firefox and Chrome will stub certain SVG APIs. Using this alternative
         // approach to hiding the iframe ensures that it will behave more closely to how it would if the SVG was
         // in the regular DOM. (eg. getBBox() would always return 0x0)
-        iframe.style.position = 'absolute';
-        iframe.style.top = '-10000px';
-        iframe.style.left = '-10000px';
-        iframe.style.width = '0';
-        iframe.style.height = '0';
-        iframe.style.opacity = '0';
-        iframe.style.visibility = 'hidden';
-        iframe.style.pointerEvents = 'none';
-        iframe.tabIndex = -1;
-        iframe.ariaHidden = true;
-        document.body.appendChild(iframe);
+        sandboxIframe.style.position = 'absolute';
+        sandboxIframe.style.top = '-10000px';
+        sandboxIframe.style.left = '-10000px';
+        sandboxIframe.style.width = '0';
+        sandboxIframe.style.height = '0';
+        sandboxIframe.style.opacity = '0';
+        sandboxIframe.style.visibility = 'hidden';
+        sandboxIframe.style.pointerEvents = 'none';
+        sandboxIframe.tabIndex = -1;
+        sandboxIframe.ariaHidden = 'true';
+        document.body.appendChild(sandboxIframe);
 
-        if (!iframe.contentDocument) {
-            iframe.parentNode.removeChild(iframe);
+        if (!sandboxIframe.contentDocument) {
+            sandboxIframe.parentNode?.removeChild(sandboxIframe);
             iframe = null;
             throw new Error('SVG renderer sandbox is not available in this context.');
         }
@@ -39,9 +40,8 @@ const getSandbox = () => {
         // Code execution is already blocked by the sandbox attribute but it's also blocked here for an extra layer.
         // It would be better to use srcdoc instead of document.write(), but srcdoc would make us wait until the load
         // event so we would have to become async.
-        iframe.contentDocument.open();
-        /* eslint-disable max-len */
-        iframe.contentDocument.write(`
+        sandboxIframe.contentDocument.open();
+        sandboxIframe.contentDocument.write(`
         <!DOCTYPE html>
         <html>
             <head>
@@ -51,11 +51,14 @@ const getSandbox = () => {
             <body></body>
         </html>
         `);
-        /* eslint-enable max-len */
-        iframe.contentDocument.close();
+        sandboxIframe.contentDocument.close();
     }
 
-    return iframe.contentDocument.body;
+    const body = iframe.contentDocument?.body;
+    if (!body) {
+        throw new Error('SVG renderer sandbox is not available in this context.');
+    }
+    return body;
 };
 
 export default getSandbox;

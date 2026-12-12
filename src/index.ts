@@ -1,12 +1,12 @@
-import SVGRenderer from './svg-renderer';
-import BitmapAdapter from './bitmap-adapter';
-import inlineSvgFonts from './font-inliner';
-import loadSvgString from './load-svg-string';
-import sanitizeSvg from './sanitize-svg';
-import serializeSvgToString from './serialize-svg-to-string';
-import SvgElement from './svg-element';
-import convertFonts from './font-converter';
-import fixForVanilla from './tw-fix-for-vanilla';
+import SVGRenderer from './svg-renderer.ts';
+import BitmapAdapter from './bitmap-adapter.ts';
+import inlineSvgFonts from './font-inliner.ts';
+import loadSvgString from './load-svg-string.ts';
+import sanitizeSvg from './sanitize-svg.ts';
+import serializeSvgToString from './serialize-svg-to-string.ts';
+import SvgElement from './svg-element.ts';
+import convertFonts from './font-converter.ts';
+import fixForVanilla from './tw-fix-for-vanilla.ts';
 import DOMPurify from 'dompurify';
 
 // 具名导出与默认导出并存：编辑器侧用具名导入，历史 CJS 调用方 require() 拿到的是
