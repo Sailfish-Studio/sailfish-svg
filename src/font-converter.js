@@ -35,4 +35,4 @@ const convertFonts = function (svgTag) {
     }
 };
 
-module.exports = convertFonts;
+export default convertFonts;

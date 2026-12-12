@@ -79,4 +79,4 @@ const fixForVanilla = rawData => {
     return rawData;
 };
 
-module.exports = fixForVanilla;
+export default fixForVanilla;

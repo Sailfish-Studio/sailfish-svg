@@ -68,4 +68,4 @@ class SvgElement {
     }
 }
 
-module.exports = SvgElement;
+export default SvgElement;

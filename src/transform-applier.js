@@ -1,6 +1,6 @@
-const Matrix = require('transformation-matrix');
-const SvgElement = require('./svg-element');
-const log = require('./util/log');
+import Matrix from 'transformation-matrix';
+import SvgElement from './svg-element';
+import log from './util/log';
 
 /**
  * @fileOverview Apply transforms to match stroke width appearance in 2.0 and 3.0
@@ -662,4 +662,4 @@ const transformStrokeWidths = function (svgTag, windowRef, bboxForTesting) {
     applyTransforms(svgTag, inherited, 1 /* default SVG stroke width */);
 };
 
-module.exports = transformStrokeWidths;
+export default transformStrokeWidths;

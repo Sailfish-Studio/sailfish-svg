@@ -1,4 +1,4 @@
-const base64js = require('base64-js');
+import base64js from 'base64-js';
 
 /**
  * Adapts Scratch 2.0 bitmaps for use in scratch 3.0
@@ -155,4 +155,4 @@ class BitmapAdapter {
     }
 }
 
-module.exports = BitmapAdapter;
+export default BitmapAdapter;

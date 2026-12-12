@@ -1,4 +1,4 @@
-const inlineSvgFonts = require('./font-inliner');
+import inlineSvgFonts from './font-inliner';
 
 /**
  * Serialize a given SVG DOM to a string.
@@ -16,4 +16,4 @@ const serializeSvgToString = (svgTag, injectFonts) => {
     return string;
 };
 
-module.exports = serializeSvgToString;
+export default serializeSvgToString;
