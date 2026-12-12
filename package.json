@@ -14,16 +14,16 @@
     "test:unit": "tap ./test/*.js"
   },
   "peerDependencies": {
-    "@sailfish/fonts": "workspace:*"
+    "@sailfish/fonts": "github:Sailfish-Studio/sailfish-fonts#master"
   },
   "dependencies": {
     "base64-js": "1.2.1",
     "dompurify": "^3.4.5",
     "transformation-matrix": "1.15.0",
-    "@sailfish/nanolog": "workspace:*"
+    "@sailfish/nanolog": "github:Sailfish-Studio/sailfish-nanolog#main"
   },
   "devDependencies": {
-    "@sailfish/fonts": "workspace:*",
+    "@sailfish/fonts": "github:Sailfish-Studio/sailfish-fonts#master",
     "eslint": "8.55.0",
     "eslint-config-scratch": "9.0.3",
     "eslint-plugin-import": "2.29.0",
