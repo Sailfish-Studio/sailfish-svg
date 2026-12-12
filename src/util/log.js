@@ -1,4 +1,5 @@
-const nanolog = require('@turbowarp/nanolog');
+import nanolog from '@sailfish/nanolog';
+
 nanolog.enable();
 
-module.exports = nanolog('scratch-svg-render');
+export default nanolog('sailfish-svg-render');

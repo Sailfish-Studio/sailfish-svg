@@ -1,9 +1,9 @@
-const DOMPurify = require('dompurify');
-const SvgElement = require('./svg-element');
-const convertFonts = require('./font-converter');
-const fixupSvgString = require('./fixup-svg-string');
-const transformStrokeWidths = require('./transform-applier');
-const getSandbox = require('./tw-svg-sandbox');
+import DOMPurify from 'dompurify';
+import SvgElement from './svg-element';
+import convertFonts from './font-converter';
+import fixupSvgString from './fixup-svg-string';
+import transformStrokeWidths from './transform-applier';
+import getSandbox from './tw-svg-sandbox';
 
 /**
  * @param {SVGElement} svgTag the tag to search within
@@ -334,4 +334,4 @@ const loadSvgString = (svgString, fromVersion2) => {
     return svgTag;
 };
 
-module.exports = loadSvgString;
+export default loadSvgString;

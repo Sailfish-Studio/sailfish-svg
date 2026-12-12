@@ -58,4 +58,4 @@ const getSandbox = () => {
     return iframe.contentDocument.body;
 };
 
-module.exports = getSandbox;
+export default getSandbox;

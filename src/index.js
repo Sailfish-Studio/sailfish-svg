@@ -1,26 +1,38 @@
-const SVGRenderer = require('./svg-renderer');
-const BitmapAdapter = require('./bitmap-adapter');
-const inlineSvgFonts = require('./font-inliner');
-const loadSvgString = require('./load-svg-string');
-const sanitizeSvg = require('./sanitize-svg');
-const serializeSvgToString = require('./serialize-svg-to-string');
-const SvgElement = require('./svg-element');
-const convertFonts = require('./font-converter');
-const fixForVanilla = require('./tw-fix-for-vanilla');
-const DOMPurify = require('dompurify');
-// /**
-//  * Export for NPM & Node.js
-//  * @type {RenderWebGL}
-//  */
-module.exports = {
-    BitmapAdapter: BitmapAdapter,
-    convertFonts: convertFonts,
-    inlineSvgFonts: inlineSvgFonts,
-    loadSvgString: loadSvgString,
-    sanitizeSvg: sanitizeSvg,
-    serializeSvgToString: serializeSvgToString,
-    SvgElement: SvgElement,
-    SVGRenderer: SVGRenderer,
-    fixForVanilla: fixForVanilla,
-    DOMPurify: DOMPurify
+import SVGRenderer from './svg-renderer';
+import BitmapAdapter from './bitmap-adapter';
+import inlineSvgFonts from './font-inliner';
+import loadSvgString from './load-svg-string';
+import sanitizeSvg from './sanitize-svg';
+import serializeSvgToString from './serialize-svg-to-string';
+import SvgElement from './svg-element';
+import convertFonts from './font-converter';
+import fixForVanilla from './tw-fix-for-vanilla';
+import DOMPurify from 'dompurify';
+
+// 具名导出与默认导出并存：编辑器侧用具名导入，历史 CJS 调用方 require() 拿到的是
+// 模块命名空间，解构 {loadSvgString, ...} 依然可用。
+export {
+    BitmapAdapter,
+    convertFonts,
+    inlineSvgFonts,
+    loadSvgString,
+    sanitizeSvg,
+    serializeSvgToString,
+    SvgElement,
+    SVGRenderer,
+    fixForVanilla,
+    DOMPurify
+};
+
+export default {
+    BitmapAdapter,
+    convertFonts,
+    inlineSvgFonts,
+    loadSvgString,
+    sanitizeSvg,
+    serializeSvgToString,
+    SvgElement,
+    SVGRenderer,
+    fixForVanilla,
+    DOMPurify
 };

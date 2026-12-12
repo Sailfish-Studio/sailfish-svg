@@ -1,5 +1,5 @@
-const loadSvgString = require('./load-svg-string');
-const serializeSvgToString = require('./serialize-svg-to-string');
+import loadSvgString from './load-svg-string';
+import serializeSvgToString from './serialize-svg-to-string';
 
 /**
  * Main quirks-mode SVG rendering code.
@@ -166,4 +166,4 @@ class SvgRenderer {
     }
 }
 
-module.exports = SvgRenderer;
+export default SvgRenderer;

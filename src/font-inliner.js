@@ -1,7 +1,7 @@
 /**
  * @fileOverview Import bitmap data into Scratch 3.0, resizing image as necessary.
  */
-const getFonts = require('@sailfish/fonts');
+import getFonts from '@sailfish/fonts';
 
 const xmlEscape = str => str.replace(/[<>&'"]/g, c => {
     switch (c) {
@@ -71,4 +71,4 @@ const inlineSvgFonts = function (svgString, customFontFaces = {}) {
     return svgString;
 };
 
-module.exports = inlineSvgFonts;
+export default inlineSvgFonts;
